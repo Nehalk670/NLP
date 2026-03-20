@@ -1,0 +1,341 @@
+.game-board {
+    background: white;
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    padding: 30px;
+    margin: 20px 0;
+    border: 2px solid #f0f0f0;
+}
+
+.task-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 25px;
+    padding-bottom: 15px;
+    border-bottom: 2px solid #e1e1e1;
+}
+
+.task-icon {
+    font-size: 2rem;
+    margin-right: 15px;
+}
+
+.task-header h3 {
+    color: #333;
+    margin: 0;
+    font-size: 1.5rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.task-content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.input-text,
+.task-instructions,
+.game-area {
+    background: #f8f9fa;
+    padding: 20px;
+    border-radius: 10px;
+    border-left: 4px solid #667eea;
+}
+
+.input-text h4,
+.task-instructions h4,
+.game-area h4 {
+    margin: 0 0 10px 0;
+    color: #333;
+    font-size: 1.1rem;
+}
+
+.text-display {
+    background: white;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #e1e1e1;
+    font-size: 1.1rem;
+    color: #555;
+    font-style: italic;
+}
+
+.task-instructions p {
+    margin: 0;
+    color: #666;
+    line-height: 1.5;
+}
+
+.game-area {
+    background: white;
+    border: 2px solid #e1e1e1;
+    border-radius: 10px;
+}
+
+.game-instruction {
+    margin: 0 0 15px 0;
+    color: #333;
+    font-weight: 500;
+    font-size: 1.1rem;
+}
+
+.word-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.word-button {
+    padding: 10px 15px;
+    border: 2px solid #e1e1e1;
+    border-radius: 8px;
+    background: white;
+    cursor: pointer;
+    font-size: 16px;
+    transition: all 0.3s ease;
+}
+
+.word-button:hover {
+    border-color: #667eea;
+    transform: translateY(-2px);
+}
+
+.word-button.selected {
+    background: #667eea;
+    color: white;
+    border-color: #667eea;
+}
+
+.word-button.removed {
+    background: #dc3545;
+    color: white;
+    border-color: #dc3545;
+    text-decoration: line-through;
+}
+
+.result-preview {
+    background: #f8f9fa;
+    padding: 10px;
+    border-radius: 5px;
+    font-size: 14px;
+    color: #666;
+}
+
+.pos-tagging-game,
+.stemming-game,
+.lemmatization-game {
+    /* Styles for these games */
+    /* currently no additional rules required, placeholder added to prevent errors */
+}
+
+.pos-tag-pair {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding: 10px;
+    background: white;
+    border-radius: 8px;
+    border: 1px solid #e1e1e1;
+}
+
+.word-label {
+    font-weight: 500;
+    min-width: 80px;
+}
+
+.pos-select {
+    padding: 8px 12px;
+    border: 2px solid #e1e1e1;
+    border-radius: 6px;
+    font-size: 14px;
+    background: white;
+    cursor: pointer;
+    transition: border-color 0.3s ease;
+}
+
+.pos-select:focus {
+    outline: none;
+    border-color: #667eea;
+}
+
+.matching-game {
+    display: flex;
+    gap: 20px;
+    justify-content: space-around;
+    margin: 20px 0;
+}
+
+.matching-column {
+    flex: 1;
+    text-align: center;
+}
+
+.matching-column h5 {
+    margin: 0 0 15px 0;
+    color: #333;
+    font-size: 1.1rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.match-button {
+    display: block;
+    width: 100%;
+    padding: 12px 15px;
+    margin-bottom: 8px;
+    border: 2px solid #e1e1e1;
+    border-radius: 8px;
+    background: white;
+    cursor: pointer;
+    font-size: 16px;
+    transition: all 0.3s ease;
+}
+
+.match-button:hover {
+    border-color: #667eea;
+    transform: translateY(-2px);
+}
+
+.match-button.matched {
+    background: #28a745;
+    color: white;
+    border-color: #28a745;
+}
+
+.match-button.selected {
+    background: #ffc107;
+    color: black;
+    border-color: #ffc107;
+    animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+    0% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.05);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+.answer-input {
+    width: 100%;
+    padding: 15px;
+    border: 2px solid #e1e1e1;
+    border-radius: 8px;
+    font-size: 16px;
+    transition: border-color 0.3s ease;
+    box-sizing: border-box;
+    font-family: inherit;
+}
+
+.answer-input:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.submit-button {
+    align-self: center;
+    padding: 15px 30px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    border-radius: 25px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+}
+
+.submit-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+}
+
+.submit-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+}
+
+.result {
+    margin-top: 25px;
+    padding: 20px;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.result.correct {
+    background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+    border: 2px solid #28a745;
+}
+
+.result.incorrect {
+    background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
+    border: 2px solid #dc3545;
+}
+
+.result-header {
+    font-size: 1.3rem;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+.result.correct .result-header {
+    color: #155724;
+}
+
+.result.incorrect .result-header {
+    color: #721c24;
+}
+
+.result-details p {
+    margin: 8px 0;
+    color: #333;
+    line-height: 1.5;
+}
+
+.result-details strong {
+    color: #555;
+}
+
+@media (max-width: 600px) {
+    .game-board {
+        padding: 20px;
+    }
+
+    .task-header {
+        flex-direction: column;
+        text-align: center;
+        gap: 10px;
+    }
+
+    .task-icon {
+        margin-right: 0;
+    }
+
+    .word-grid {
+        justify-content: center;
+    }
+
+    .word-button {
+        padding: 8px 12px;
+        font-size: 14px;
+    }
+
+    .submit-button {
+        width: 100%;
+        padding: 12px 20px;
+    }
+}
