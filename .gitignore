@@ -5,6 +5,21 @@ __pycache__/
 *.pyo
 *.pyd
 
+#backend/venv/
+venv/
+backend/venv/
+
+# Node
+node_modules/
+package-lock.json
+
+# Env
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
 # Environment variables
 .env
 .env.local
