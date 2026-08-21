@@ -72,6 +72,30 @@ def authenticate_user(db: Session, username: str, password: str):
     return user
 
 
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(database.get_db),
+):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        username = payload.get("sub")
+        user_id = payload.get("user_id")
+        if not username or not user_id:
+            raise credentials_exception
+    except (JWTError, TypeError, ValueError):
+        raise credentials_exception
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user or user.username != username:
+        raise credentials_exception
+    return user
+
+
 # =========================
 # Register User
 # =========================

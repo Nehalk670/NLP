@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app import models, database, nlp_processor, ai_agent
+from app import models, database, nlp_processor, ai_agent, gamification
+from app.routers.auth import get_current_user
 from pydantic import BaseModel
-from typing import List, Any
+from typing import Any
 from datetime import datetime
 
 router = APIRouter()
@@ -11,6 +12,7 @@ class GameTask(BaseModel):
     task_type: str  # tokenization, stopword_removal, pos_tagging, stemming, lemmatization
     input_text: str
     tokens: list[str]
+    available_pos_tags: list[str] = []
 
 class GameAnswer(BaseModel):
     user_id: int
@@ -44,70 +46,84 @@ def generate_task(request: GenerateTaskRequest):
     ]:
         raise HTTPException(status_code=400, detail="Invalid task type")
 
+    if not request.input_text.strip():
+        raise HTTPException(status_code=400, detail="Input text cannot be empty")
+
     tokens = nlp_proc.tokenize(request.input_text)
+    available_pos_tags = []
+    if request.task_type == "pos_tagging":
+        available_pos_tags = sorted({tag for _, tag in nlp_proc.pos_tagging(tokens)})
 
     return GameTask(
         task_type=request.task_type,
         input_text=request.input_text,
-        tokens=tokens
+        tokens=tokens,
+        available_pos_tags=available_pos_tags,
     )
 
 @router.post("/submit_answer", response_model=GameResult)
-def submit_answer(answer: GameAnswer, db: Session = Depends(database.get_db)):
-    correct_answer = nlp_proc.process_text(answer.input_text, answer.task_type)
-    is_correct = nlp_proc.validate_answer(answer.user_answer, correct_answer, answer.task_type)
-    
-    points = 10 if is_correct else 0
-    if is_correct:
-        points += 20  # Bonus for perfect completion
-    
-    hint = ai.get_hint_with_answer(answer.task_type, correct_answer) if not is_correct else ""
-    explanation = ai.explain_concept(answer.task_type)
-    
-    # Update user progress
+def submit_answer(
+    answer: GameAnswer,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if answer.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User mismatch")
+
     level_mapping = {
         "tokenization": 1,
         "stopword_removal": 2,
         "pos_tagging": 3,
         "stemming": 4,
-        "lemmatization": 5
+        "lemmatization": 5,
     }
-    
     level_number = level_mapping.get(answer.task_type)
-    if level_number:
-        progress = db.query(models.UserProgress).filter(
-            models.UserProgress.user_id == answer.user_id,
-            models.UserProgress.level_number == level_number
-        ).first()
-        
-        if progress:
-            progress.attempts += 1
-            if is_correct and points > progress.best_score:
-                progress.best_score = points
-                # If this is the first time completing the level, unlock next level
-                if not progress.is_completed:
-                    progress.is_completed = True
-                    progress.completed_at = datetime.utcnow()
-                    
-                    # Unlock next level
-                    next_level = level_number + 1
-                    next_progress = db.query(models.UserProgress).filter(
-                        models.UserProgress.user_id == answer.user_id,
-                        models.UserProgress.level_number == next_level
-                    ).first()
-                    
-                    if next_progress:
-                        next_progress.is_unlocked = True
-                        next_progress.unlocked_at = datetime.utcnow()
+    if not level_number:
+        raise HTTPException(status_code=400, detail="Invalid task type")
+
+    progress = db.query(models.UserProgress).filter(
+        models.UserProgress.user_id == current_user.id,
+        models.UserProgress.level_number == level_number,
+    ).first()
+    if not progress:
+        raise HTTPException(status_code=409, detail="User progress is not initialized")
+    if not progress.is_unlocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Level is locked")
+
+    correct_answer = nlp_proc.process_text(answer.input_text, answer.task_type)
+    is_correct = nlp_proc.validate_answer(answer.user_answer, correct_answer, answer.task_type)
+
+    first_completion = is_correct and not progress.is_completed
+    points = 30 if first_completion else 0
     
-    # Update user points
-    user = db.query(models.User).filter(models.User.id == answer.user_id).first()
-    if user:
-        user.points += points
+    hint = ai.get_hint_with_answer(answer.task_type, correct_answer) if not is_correct else ""
+    explanation = ai.explain_concept(answer.task_type)
+
+    progress.attempts += 1
+    if first_completion:
+        progress.is_completed = True
+        progress.completed_at = datetime.utcnow()
+        progress.best_score = max(progress.best_score, points)
+
+        next_progress = db.query(models.UserProgress).filter(
+            models.UserProgress.user_id == current_user.id,
+            models.UserProgress.level_number == level_number + 1,
+        ).first()
+        if next_progress:
+            next_progress.is_unlocked = True
+            next_progress.unlocked_at = datetime.utcnow()
+
+    current_user.points += points
+    gamification.record_activity(current_user)
+    completed_levels = db.query(models.UserProgress).filter(
+        models.UserProgress.user_id == current_user.id,
+        models.UserProgress.is_completed.is_(True),
+    ).count()
+    gamification.update_level(current_user, completed_levels)
     
     # Save game session
     game_session = models.GameSession(
-        user_id=answer.user_id,
+        user_id=current_user.id,
         task_type=answer.task_type,
         input_text=answer.input_text,
         user_answer=str(answer.user_answer),
@@ -132,7 +148,13 @@ def get_leaderboard(db: Session = Depends(database.get_db)):
     return [{"username": u.username, "points": u.points, "level": u.level} for u in users]
 
 @router.post("/initialize_progress")
-def initialize_user_progress(user_id: int, db: Session = Depends(database.get_db)):
+def initialize_user_progress(
+    user_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User mismatch")
     # Check if progress already exists
     existing_progress = db.query(models.UserProgress).filter(models.UserProgress.user_id == user_id).all()
     if existing_progress:
@@ -160,7 +182,13 @@ def initialize_user_progress(user_id: int, db: Session = Depends(database.get_db
     return {"message": "Progress initialized successfully"}
 
 @router.get("/user_progress/{user_id}")
-def get_user_progress(user_id: int, db: Session = Depends(database.get_db)):
+def get_user_progress(
+    user_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User mismatch")
     progress = db.query(models.UserProgress).filter(models.UserProgress.user_id == user_id).all()
     return [
         {
@@ -174,16 +202,25 @@ def get_user_progress(user_id: int, db: Session = Depends(database.get_db)):
     ]
 
 @router.post("/unlock_next_level")
-def unlock_next_level(user_id: int, completed_level: int, db: Session = Depends(database.get_db)):
+def unlock_next_level(
+    user_id: int,
+    completed_level: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if user_id != current_user.id or completed_level not in range(1, 6):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid progress request")
     # Mark current level as completed
     current_progress = db.query(models.UserProgress).filter(
         models.UserProgress.user_id == user_id,
         models.UserProgress.level_number == completed_level
     ).first()
 
-    if current_progress:
-        current_progress.is_completed = True
-        current_progress.completed_at = datetime.utcnow()
+    if not current_progress or not current_progress.is_unlocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Level is not unlocked")
+
+    current_progress.is_completed = True
+    current_progress.completed_at = datetime.utcnow()
 
     # Unlock next level if exists
     next_level = completed_level + 1

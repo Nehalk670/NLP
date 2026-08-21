@@ -5,53 +5,31 @@ import './GameBoard.css';
 function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading }) {
 
     const [selectedWords, setSelectedWords] = useState([]);
-    const [matchedPairs, setMatchedPairs] = useState({});
     const [posTags, setPosTags] = useState({});
-    const [stemMatches, setStemMatches] = useState({});
-    const [lemmaMatches, setLemmaMatches] = useState({});
-    const [selectedWord, setSelectedWord] = useState(null);
-    const [selectedStem, setSelectedStem] = useState(null);
-    const [selectedLemma, setSelectedLemma] = useState(null);
 
     // ✅ USE BACKEND TOKENS
     const words = task.tokens || task.input_text.split(' ');
+    const hasAnswer = Array.isArray(userAnswer) ? userAnswer.length > 0 : userAnswer.trim().length > 0;
 
     useEffect(() => {
         setSelectedWords([]);
-        setMatchedPairs({});
         setPosTags({});
-        setStemMatches({});
-        setLemmaMatches({});
-        setSelectedWord(null);
-        setSelectedStem(null);
-        setSelectedLemma(null);
     }, [task]);
 
     const renderTaskInstructions = () => {
         switch (task.task_type) {
             case 'tokenization':
-                return "Click on the tokens. Select all correct tokens!";
+                return "Select every token in the sentence.";
             case 'stopword_removal':
-                return "Click on the stopwords to remove them.";
+                return "Select the stopwords you would remove.";
             case 'pos_tagging':
-                return "Assign the correct POS tag.";
+                return "Assign a grammatical tag to each word.";
             case 'stemming':
-                return "Match words with their stems.";
+                return "Enter one stem for each token, in order.";
             case 'lemmatization':
-                return "Match words with their lemmas.";
+                return "Enter one lemma for each token, in order.";
             default:
                 return "Complete the NLP task.";
-        }
-    };
-
-    const getTaskIcon = () => {
-        switch (task.task_type) {
-            case 'tokenization': return '🔤';
-            case 'stopword_removal': return '🚫';
-            case 'pos_tagging': return '🏷️';
-            case 'stemming': return '🌱';
-            case 'lemmatization': return '📚';
-            default: return '🎯';
         }
     };
 
@@ -89,9 +67,10 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
         const newTags = { ...posTags, [wordIndex]: tag };
         setPosTags(newTags);
 
-        const taggedWords = words
-            .map((word, index) => `${word}/${newTags[index] || ''}`)
-            .join(' ');
+        const taggedWords = words.map((word, index) => ({
+            word,
+            tag: newTags[index] || ''
+        }));
 
         setUserAnswer(taggedWords);
     };
@@ -103,7 +82,7 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
             case 'tokenization':
                 return (
                     <div className="tokenization-game">
-                        <p>Select tokens:</p>
+                        <p className="control-label">Token sequence</p>
 
                         <div className="word-grid">
 
@@ -127,7 +106,7 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
                 return (
                     <div className="stopword-game">
 
-                        <p>Click stopwords to remove them</p>
+                        <p className="control-label">Tap the words to remove</p>
 
                         <div className="word-grid">
 
@@ -154,7 +133,7 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
 
             case 'pos_tagging':
 
-                const posOptions = ['NN', 'VB', 'JJ', 'RB', 'DT', 'IN', 'PRP', 'CC'];
+                const posOptions = task.available_pos_tags || [];
 
                 return (
 
@@ -189,12 +168,16 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
             default:
 
                 return (
-                    <input
-                        type="text"
-                        value={userAnswer}
-                        onChange={(e) => setUserAnswer(e.target.value)}
-                        placeholder="Enter answer"
-                    />
+                    <div className="text-answer-game">
+                        <p>Original tokens: {words.join(' ')}</p>
+                        <p>Enter one {task.task_type === 'stemming' ? 'stem' : 'lemma'} for each token, separated by spaces.</p>
+                        <input
+                            type="text"
+                            value={userAnswer}
+                            onChange={(e) => setUserAnswer(e.target.value)}
+                            placeholder={task.task_type === 'stemming' ? 'Example: cat run' : 'Example: child play'}
+                        />
+                    </div>
                 );
         }
     };
@@ -204,19 +187,19 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
         <div className="game-board">
 
             <div className="task-header">
-                <div className="task-icon">{getTaskIcon()}</div>
-                <h3>{task.task_type.replace('_', ' ').toUpperCase()}</h3>
+                <div><p className="eyebrow">ACTIVE CHALLENGE</p><h3>{task.task_type.replace('_', ' ').toUpperCase()}</h3></div>
+                <span className="task-step">01 <i>/ 01</i></span>
             </div>
 
             <div className="task-content">
 
                 <div className="input-text">
-                    <h4>Input Text:</h4>
-                    <div className="text-display">"{task.input_text}"</div>
+                    <h4>Challenge text</h4>
+                    <div className="text-display">{task.input_text}</div>
                 </div>
 
                 <div className="task-instructions">
-                    <p>{renderTaskInstructions()}</p>
+                    <span className="instruction-dot" /><p>{renderTaskInstructions()}</p>
                 </div>
 
                 <div className="game-area">
@@ -225,10 +208,10 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
 
                 <button
                     onClick={onSubmit}
-                    disabled={loading || !userAnswer.trim()}
+                    disabled={loading || !hasAnswer}
                     className="submit-button"
                 >
-                    {loading ? "Checking..." : "Submit Answer"}
+                    {loading ? "Checking..." : result ? "Submit again" : "Check answer"} <span>→</span>
                 </button>
 
             </div>
@@ -237,12 +220,11 @@ function GameBoard({ task, userAnswer, setUserAnswer, onSubmit, result, loading 
 
                 <div className={`result ${result.is_correct ? 'correct' : 'incorrect'}`}>
 
-                    <h4>{result.is_correct ? "Correct!" : "Incorrect"}</h4>
-
-                    <p>Points: {result.points_awarded}</p>
+                    <h4>{result.is_correct ? "✓ Correct!" : "Not quite."}</h4>
+                    <p className="result-xp">{result.is_correct ? `+${result.points_awarded} XP` : 'Keep working this concept'}</p>
 
                     {!result.is_correct && result.hint && (
-                        <p><strong>Hint:</strong> {result.hint}</p>
+                        <><p><strong>Correct answer:</strong> {Array.isArray(result.correct_answer) ? result.correct_answer.map(item => Array.isArray(item) ? item.join('/') : typeof item === 'object' ? `${item.word}/${item.tag}` : item).join(' ') : result.correct_answer}</p><p><strong>Hint:</strong> {result.hint}</p></>
                     )}
 
                     {result.explanation && (

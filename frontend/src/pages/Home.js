@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import api from '../api';
 import './Home.css';
 
-function Home({ setCurrentPage, setUser }) {
+function Home({ setCurrentPage, setUser, refreshUser }) {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [email, setEmail] = useState('');
@@ -21,7 +21,7 @@ function Home({ setCurrentPage, setUser }) {
                 ? { username, email, password }
                 : new URLSearchParams({ username, password });
 
-            const response = await axios.post(`http://localhost:8000${endpoint}`, data, {
+            const response = await api.post(endpoint, data, {
                 headers: {
                     'Content-Type': isRegistering ? 'application/json' : 'application/x-www-form-urlencoded'
                 }
@@ -34,10 +34,7 @@ function Home({ setCurrentPage, setUser }) {
                 localStorage.setItem('token', response.data.access_token);
                 // Decode JWT token to get user info
                 const tokenPayload = JSON.parse(atob(response.data.access_token.split('.')[1]));
-                setUser({
-                    id: tokenPayload.user_id,
-                    username: tokenPayload.sub
-                });
+                await refreshUser(tokenPayload.sub, tokenPayload.user_id);
                 setCurrentPage('game');
             }
         } catch (error) {
@@ -56,10 +53,25 @@ function Home({ setCurrentPage, setUser }) {
 
     return (
         <div className="home-container">
-            <div className="home-card">
+            <section className="home-intro">
+                <div className="intro-brand"><span className="brand-mark">N</span><span>NLP LEARNING LAB</span></div>
+                <div className="intro-content">
+                    <p className="eyebrow">THE PRACTICAL NLP WORKSPACE</p>
+                    <h1>Learn NLP<br /><span>by playing.</span></h1>
+                    <p className="intro-copy">Master the building blocks of Natural Language Processing through focused, interactive challenges.</p>
+                    <div className="intro-features">
+                        <span><i>01</i> Five NLP challenges</span>
+                        <span><i>02</i> Skill progression</span>
+                        <span><i>03</i> Live leaderboard</span>
+                    </div>
+                </div>
+                <div className="token-art" aria-hidden="true"><span>tokens</span><b>noun</b><b>verb</b><b>syntax</b><b>lemma</b></div>
+            </section>
+            <section className="home-card">
                 <div className="home-header">
-                    <h1>🧠 NLP Learning Platform</h1>
-                    <p>Master Natural Language Processing through fun games!</p>
+                    <p className="eyebrow">YOUR LEARNING SPACE</p>
+                    <h2>{isRegistering ? 'Create your account' : 'Welcome back'}</h2>
+                    <p>{isRegistering ? 'Start building your NLP toolkit.' : 'Pick up where you left off.'}</p>
                 </div>
 
                 <div className="auth-tabs">
@@ -67,21 +79,21 @@ function Home({ setCurrentPage, setUser }) {
                         className={!isRegistering ? 'active' : ''}
                         onClick={() => setIsRegistering(false)}
                     >
-                        Login
+                        Sign in
                     </button>
                     <button
                         className={isRegistering ? 'active' : ''}
                         onClick={() => setIsRegistering(true)}
                     >
-                        Register
+                        Create account
                     </button>
                 </div>
 
                 <form onSubmit={handleAuth} className="auth-form">
                     <div className="form-group">
-                        <label>Username</label>
+                            <label htmlFor="username">Username</label>
                         <input
-                            type="text"
+                            id="username" type="text"
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
                             required
@@ -91,9 +103,9 @@ function Home({ setCurrentPage, setUser }) {
 
                     {isRegistering && (
                         <div className="form-group">
-                            <label>Email</label>
+                            <label htmlFor="email">Email</label>
                             <input
-                                type="email"
+                                id="email" type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
@@ -103,9 +115,9 @@ function Home({ setCurrentPage, setUser }) {
                     )}
 
                     <div className="form-group">
-                        <label>Password</label>
+                        <label htmlFor="password">Password</label>
                         <input
-                            type="password"
+                            id="password" type="password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
@@ -116,21 +128,19 @@ function Home({ setCurrentPage, setUser }) {
                     {error && <div className="error-message">{error}</div>}
 
                     <button type="submit" className="auth-button" disabled={loading}>
-                        {loading ? 'Please wait...' : (isRegistering ? 'Create Account' : 'Login')}
+                        {loading ? 'Working...' : (isRegistering ? 'Create account' : 'Sign in')} <span>→</span>
                     </button>
                 </form>
 
                 <div className="features-preview">
-                    <h3>What you'll learn:</h3>
+                    <h3>Five steps to fluency</h3>
                     <div className="feature-list">
-                        <div className="feature-item">🔤 Tokenization</div>
-                        <div className="feature-item">🚫 Stopword Removal</div>
-                        <div className="feature-item">🏷️ POS Tagging</div>
-                        <div className="feature-item">🌱 Stemming</div>
-                        <div className="feature-item">📚 Lemmatization</div>
+                        <div className="feature-item"><b>01</b> Tokenization</div><div className="feature-item"><b>02</b> Stopword removal</div>
+                        <div className="feature-item"><b>03</b> POS tagging</div><div className="feature-item"><b>04</b> Stemming</div>
+                        <div className="feature-item"><b>05</b> Lemmatization</div>
                     </div>
                 </div>
-            </div>
+            </section>
         </div>
     );
 }

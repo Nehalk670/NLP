@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../api';
 
-function Leaderboard() {
+function Leaderboard({ currentUser }) {
     const [leaderboard, setLeaderboard] = useState([]);
 
     useEffect(() => {
@@ -10,7 +10,7 @@ function Leaderboard() {
 
     const fetchLeaderboard = async () => {
         try {
-            const response = await axios.get('http://localhost:8000/games/leaderboard');
+            const response = await api.get('/games/leaderboard');
             setLeaderboard(response.data);
         } catch (error) {
             console.error('Error fetching leaderboard:', error);
@@ -19,14 +19,12 @@ function Leaderboard() {
 
     return (
         <div className="leaderboard">
-            <h3>Leaderboard</h3>
-            <ol>
-                {leaderboard.map((user, index) => (
-                    <li key={index}>
-                        {user.username} - {user.points} points ({user.level})
-                    </li>
-                ))}
-            </ol>
+            <div className="leaderboard-head"><span>RANK</span><span>LEARNER</span><span>LEVEL</span><span>XP</span></div>
+            {leaderboard.map((entry, index) => (
+                <div className={`leaderboard-row ${currentUser && entry.username === currentUser ? 'current-user' : ''}`} key={entry.username}>
+                    <strong className={`rank rank-${index + 1}`}>{String(index + 1).padStart(2, '0')}</strong><span className="leader-user"><span className="avatar avatar-tiny">{entry.username.charAt(0).toUpperCase()}</span>{entry.username}{currentUser && entry.username === currentUser ? <em>YOU</em> : null}</span><span className="leader-level">{entry.level}</span><strong>{entry.points} <small>XP</small></strong>
+                </div>
+            ))}
         </div>
     );
 }

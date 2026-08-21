@@ -4,17 +4,48 @@ from nltk.corpus import stopwords, wordnet
 from nltk.stem import PorterStemmer, WordNetLemmatizer
 from nltk import pos_tag
 
-# Download required NLTK datasets (quiet=True prevents console spam)
-nltk.download('punkt', quiet=True)
-nltk.download('stopwords', quiet=True)
-nltk.download('wordnet', quiet=True)
-nltk.download('omw-1.4', quiet=True)
-nltk.download('averaged_perceptron_tagger', quiet=True)
+REQUIRED_RESOURCES = {
+    "punkt": ("tokenizers/punkt",),
+    "stopwords": ("corpora/stopwords",),
+    "wordnet": ("corpora/wordnet", "corpora/wordnet.zip"),
+    "omw-1.4": ("corpora/omw-1.4", "corpora/omw-1.4.zip"),
+    "averaged_perceptron_tagger": (
+        "taggers/averaged_perceptron_tagger",
+        "taggers/averaged_perceptron_tagger_eng",
+    ),
+}
+
+
+def missing_resources():
+    missing = []
+    for name, locations in REQUIRED_RESOURCES.items():
+        if not any(_resource_exists(location) for location in locations):
+            missing.append(name)
+    return missing
+
+
+def _resource_exists(location):
+    try:
+        nltk.data.find(location)
+        return True
+    except (LookupError, OSError):
+        return False
+
+
+def ensure_resources():
+    missing = missing_resources()
+    if missing:
+        resources = ", ".join(missing)
+        raise RuntimeError(
+            f"Missing NLTK resources: {resources}. "
+            "Run 'python -m app.setup_nltk' from the backend directory."
+        )
 
 
 class NLPProcessor:
 
     def __init__(self):
+        ensure_resources()
         self.stemmer = PorterStemmer()
         self.lemmatizer = WordNetLemmatizer()
         self.stop_words = set(stopwords.words('english'))
@@ -84,14 +115,49 @@ class NLPProcessor:
 
     # VALIDATE USER ANSWER
     def validate_answer(self, user_answer, correct_answer, task):
+        if task not in REQUIRED_RESOURCES and task not in {
+            "tokenization", "stopword_removal", "pos_tagging", "stemming", "lemmatization"
+        }:
+            return False
 
-        # Convert string answers from frontend into lists
-        if isinstance(user_answer, str):
-            user_answer = user_answer.split()
+        if task == "pos_tagging":
+            return self._normalize_pos_answer(user_answer) == self._normalize_pos_answer(correct_answer)
 
-        # Tokenization: order doesn't matter
+        expected = list(correct_answer)
+        actual = self._parse_list_answer(user_answer)
+
         if task == "tokenization":
-            return sorted(user_answer) == sorted(correct_answer)
+            return sorted(actual, key=str.casefold) == sorted(expected, key=str.casefold)
 
-        # Other tasks: exact match
-        return user_answer == correct_answer
+        if len(actual) != len(expected):
+            return False
+        return all(str(left).strip().casefold() == str(right).strip().casefold()
+                   for left, right in zip(actual, expected))
+
+    @staticmethod
+    def _parse_list_answer(answer):
+        if isinstance(answer, list):
+            return answer
+        if isinstance(answer, str):
+            return answer.split()
+        return []
+
+    @staticmethod
+    def _normalize_pos_answer(answer):
+        if isinstance(answer, str):
+            answer = answer.split()
+        if not isinstance(answer, list):
+            return []
+
+        normalized = []
+        for item in answer:
+            if isinstance(item, dict):
+                word, tag = item.get("word"), item.get("tag")
+            elif isinstance(item, (list, tuple)) and len(item) == 2:
+                word, tag = item
+            elif isinstance(item, str) and "/" in item:
+                word, tag = item.rsplit("/", 1)
+            else:
+                return []
+            normalized.append((str(word).strip().casefold(), str(tag).strip().upper()))
+        return normalized

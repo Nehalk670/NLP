@@ -1,33 +1,30 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useCallback } from 'react';
+import api from '../api';
 import Leaderboard from '../components/Leaderboard';
 import './Profile.css';
-import './Profile.css';
 
-function Profile({ user, setCurrentPage }) {
+function Profile({ user, setUser, refreshUser, setCurrentPage }) {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        if (user) {
-            fetchProfile();
-        }
-    }, [user]);
-
-    const fetchProfile = async () => {
+    const fetchProfile = useCallback(async () => {
         try {
-            const response = await axios.get(`http://localhost:8000/users/profile/${user.username}`);
-            setProfile(response.data);
+            const response = await refreshUser();
+            setProfile(response);
         } catch (error) {
             console.error('Error fetching profile:', error);
         } finally {
             setLoading(false);
         }
-    };
+    }, [refreshUser]);
+
+    useEffect(() => {
+        fetchProfile();
+    }, [fetchProfile]);
 
     const updateStreak = async () => {
         try {
-            await axios.put(`http://localhost:8000/users/update_streak/${user.username}`);
+            await api.put(`/users/update_streak/${encodeURIComponent(user.username)}`);
             fetchProfile(); // Refresh profile
         } catch (error) {
             console.error('Error updating streak:', error);
@@ -49,38 +46,35 @@ function Profile({ user, setCurrentPage }) {
     return (
         <div className="profile-container">
             <div className="profile-header">
-                <div className="profile-avatar">
+                <div className="profile-avatar avatar">
                     <span>{profile.username.charAt(0).toUpperCase()}</span>
                 </div>
                 <div className="profile-info">
-                    <h1>{profile.username}</h1>
-                    <p className="level-badge">{profile.level}</p>
+                    <p className="eyebrow">LEARNER PROFILE</p><h1>{profile.username}</h1>
+                    <p className="level-badge">{profile.level} learner</p>
                 </div>
             </div>
 
             <div className="stats-grid">
                 <div className="stat-card">
-                    <div className="stat-icon">⭐</div>
+                    <div className="stat-icon blue-icon">✦</div>
                     <div className="stat-content">
-                        <h3>{profile.points}</h3>
-                        <p>Total Points</p>
+                        <h3>{profile.points} <small>XP</small></h3><p>Total XP</p>
                     </div>
                 </div>
 
                 <div className="stat-card">
-                    <div className="stat-icon">🔥</div>
+                    <div className="stat-icon amber-icon">◒</div>
                     <div className="stat-content">
-                        <h3>{profile.streak}</h3>
-                        <p>Day Streak</p>
+                        <h3>{profile.streak}</h3><p>Day streak</p>
                     </div>
-                    <button onClick={updateStreak} className="streak-button">Update</button>
+                    <button onClick={updateStreak} className="streak-button">Check in</button>
                 </div>
 
                 <div className="stat-card">
-                    <div className="stat-icon">📊</div>
+                    <div className="stat-icon green-icon">◎</div>
                     <div className="stat-content">
-                        <h3>{profile.level}</h3>
-                        <p>Current Level</p>
+                        <h3>{profile.level}</h3><p>Current level</p>
                     </div>
                 </div>
             </div>
@@ -98,10 +92,9 @@ function Profile({ user, setCurrentPage }) {
                 </p>
             </div>
 
-            <div className="badges-section">
-                <h2>🏆 Achievements</h2>
-                <div className="badges-grid">
-                    {profile.badges.length > 0 ? (
+            {profile.badges.length > 0 && <div className="badges-section">
+                <h2>Achievements</h2><div className="badges-grid">
+                    {
                         profile.badges.map((badge, index) => (
                             <div key={index} className="badge-item">
                                 <div className="badge-icon">
@@ -113,23 +106,20 @@ function Profile({ user, setCurrentPage }) {
                                 <p>{badge}</p>
                             </div>
                         ))
-                    ) : (
-                        <p className="no-badges">No badges earned yet. Keep playing to unlock achievements!</p>
-                    )}
-                </div>
-            </div>
+                    }
+                </div></div>}
 
             <div className="leaderboard-section">
-                <h2>🏅 Leaderboard</h2>
-                <Leaderboard />
+                <p className="eyebrow">COMMUNITY</p><h2>Leaderboard</h2><p className="section-subtitle">See how you're progressing against other learners.</p>
+                <Leaderboard currentUser={profile.username} />
             </div>
 
             <div className="profile-actions">
                 <button onClick={() => setCurrentPage('game')} className="action-button primary">
-                    🎮 Back to Game
+                    Back to learning
                 </button>
                 <button onClick={() => setCurrentPage('home')} className="action-button secondary">
-                    🏠 Home
+                    Home
                 </button>
             </div>
         </div>

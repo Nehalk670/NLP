@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from app import models, database
+from app import models, database, gamification
+from app.routers.auth import get_current_user
 from pydantic import BaseModel
 from typing import List
 
@@ -14,7 +15,13 @@ class UserProfile(BaseModel):
     badges: List[str]
 
 @router.get("/profile/{username}", response_model=UserProfile)
-def get_user_profile(username: str, db: Session = Depends(database.get_db)):
+def get_user_profile(
+    username: str,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if username != current_user.username:
+        raise HTTPException(status_code=403, detail="User mismatch")
     user = db.query(models.User).filter(models.User.username == username).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -30,12 +37,17 @@ def get_user_profile(username: str, db: Session = Depends(database.get_db)):
     )
 
 @router.put("/update_streak/{username}")
-def update_streak(username: str, db: Session = Depends(database.get_db)):
+def update_streak(
+    username: str,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    if username != current_user.username:
+        raise HTTPException(status_code=403, detail="User mismatch")
     user = db.query(models.User).filter(models.User.username == username).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    # Simple streak update - in real implementation, check last login date
-    user.streak += 1
+    gamification.record_activity(user)
     db.commit()
     return {"streak": user.streak}

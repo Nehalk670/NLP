@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect, useCallback } from 'react';
+import api from '../api';
 import GameBoard from '../components/GameBoard';
 import './Game.css';
 
-function Game({ user, setCurrentPage }) {
+function Game({ user, setUser, refreshUser, setCurrentPage }) {
     const [userProgress, setUserProgress] = useState([]);
     const [selectedLevel, setSelectedLevel] = useState(null);
     const [customText, setCustomText] = useState('');
@@ -16,38 +16,41 @@ function Game({ user, setCurrentPage }) {
     const [showLevelSelect, setShowLevelSelect] = useState(true);
 
     const levels = [
-        { number: 1, task_type: 'tokenization', name: 'Tokenization', icon: '🔤', description: 'Split text into tokens' },
-        { number: 2, task_type: 'stopword_removal', name: 'Stopword Removal', icon: '🚫', description: 'Remove common words' },
-        { number: 3, task_type: 'pos_tagging', name: 'POS Tagging', icon: '🏷️', description: 'Tag parts of speech' },
-        { number: 4, task_type: 'stemming', name: 'Stemming', icon: '🌱', description: 'Find word stems' },
-        { number: 5, task_type: 'lemmatization', name: 'Lemmatization', icon: '📚', description: 'Find base forms' }
+        { number: 1, task_type: 'tokenization', name: 'Tokenization', description: 'Break language into its smallest useful units.' },
+        { number: 2, task_type: 'stopword_removal', name: 'Stopword Removal', description: 'Filter words that add little meaning.' },
+        { number: 3, task_type: 'pos_tagging', name: 'POS Tagging', description: 'Read the grammatical role of every word.' },
+        { number: 4, task_type: 'stemming', name: 'Stemming', description: 'Reduce words to their recognizable roots.' },
+        { number: 5, task_type: 'lemmatization', name: 'Lemmatization', description: 'Find the dictionary form behind context.' }
     ];
 
-    useEffect(() => {
-        if (user) {
-            initializeUserProgress();
-            loadUserProgress();
-        }
-    }, [user]);
-
-    const initializeUserProgress = async () => {
+    const initializeUserProgress = useCallback(async () => {
         try {
-            await axios.post(`http://localhost:8000/games/initialize_progress?user_id=${user.id}`);
+            await api.post('/games/initialize_progress', null, { params: { user_id: user.id } });
         } catch (error) {
             console.error('Error initializing progress:', error);
         }
-    };
+    }, [user]);
 
-    const loadUserProgress = async () => {
+    const loadUserProgress = useCallback(async () => {
         try {
-            const response = await axios.get(`http://localhost:8000/games/user_progress/${user.id}`);
+            const response = await api.get(`/games/user_progress/${user.id}`);
             setUserProgress(response.data);
         } catch (error) {
             console.error('Error loading progress:', error);
         } finally {
             setLoading(false);
         }
-    };
+    }, [user]);
+
+    useEffect(() => {
+        if (!user) return;
+        setPoints(user.points || 0);
+        const load = async () => {
+            await initializeUserProgress();
+            await loadUserProgress();
+        };
+        load();
+    }, [user, initializeUserProgress, loadUserProgress]);
 
     const startLevel = (level) => {
         const progress = userProgress.find(p => p.level_number === level.number);
@@ -82,7 +85,7 @@ function Game({ user, setCurrentPage }) {
         setLoading(true);
         setError('');
         try {
-            const response = await axios.post('http://localhost:8000/games/generate_task', {
+            const response = await api.post('/games/generate_task', {
                 task_type: level.task_type,
                 input_text: sampleText
             });
@@ -106,7 +109,7 @@ function Game({ user, setCurrentPage }) {
         setLoading(true);
         setError('');
         try {
-            const response = await axios.post('http://localhost:8000/games/generate_task', {
+            const response = await api.post('/games/generate_task', {
                 task_type: selectedLevel.task_type,
                 input_text: customText.trim()
             });
@@ -122,7 +125,10 @@ function Game({ user, setCurrentPage }) {
     };
 
     const submitAnswer = async () => {
-        if (!userAnswer.trim()) {
+        const answerIsEmpty = Array.isArray(userAnswer)
+            ? userAnswer.length === 0 || userAnswer.some(item => !item.tag)
+            : !userAnswer.trim();
+        if (answerIsEmpty) {
             setError('Please enter an answer.');
             return;
         }
@@ -130,7 +136,7 @@ function Game({ user, setCurrentPage }) {
         setLoading(true);
         setError('');
         try {
-            const response = await axios.post('http://localhost:8000/games/submit_answer', {
+            const response = await api.post('/games/submit_answer', {
                 user_id: user.id,
                 task_type: currentTask.task_type,
                 input_text: currentTask.input_text,
@@ -138,11 +144,8 @@ function Game({ user, setCurrentPage }) {
             });
 
             setResult(response.data);
-            if (response.data.is_correct) {
-                setPoints(points + response.data.points_awarded);
-                // Reload progress to see if next level was unlocked
-                loadUserProgress();
-            }
+            await refreshUser();
+            await loadUserProgress();
         } catch (error) {
             console.error('Error submitting answer:', error);
             setError('Failed to submit answer. Please try again.');
@@ -166,14 +169,35 @@ function Game({ user, setCurrentPage }) {
         setCustomText(currentTask ? currentTask.input_text : '');
     };
 
+    if (!user) {
+        return (
+            <div className="error">
+                <p>Please log in before playing.</p>
+                <button onClick={() => setCurrentPage('home')}>Go to Login</button>
+            </div>
+        );
+    }
+
     if (loading && showLevelSelect) {
         return <div className="loading">Loading your progress...</div>;
     }
 
     if (showLevelSelect) {
+        const completedCount = userProgress.filter(progress => progress.is_completed).length;
+        const progressPercent = Math.round((completedCount / levels.length) * 100);
         return (
-            <div className="level-select">
-                <h2>🎮 Choose Your Level</h2>
+            <div className="dashboard-page">
+                <section className="dashboard-hero">
+                    <div><p className="eyebrow">LEARNING DASHBOARD</p><h1>Welcome back, <span>{user.username}</span></h1><p>Continue your NLP journey, one concept at a time.</p></div>
+                    <div className="hero-progress"><div className="progress-ring" style={{ '--progress': `${progressPercent * 3.6}deg` }}><strong>{progressPercent}%</strong></div><span>Path progress</span></div>
+                </section>
+                <section className="stats-row">
+                    <div className="dashboard-stat"><span className="stat-icon blue-icon">✦</span><div><small>TOTAL XP</small><strong>{points}</strong></div><em>+30 per level</em></div>
+                    <div className="dashboard-stat"><span className="stat-icon green-icon">↗</span><div><small>CURRENT LEVEL</small><strong>{user.level || 'Beginner'}</strong></div><em>Keep going</em></div>
+                    <div className="dashboard-stat"><span className="stat-icon amber-icon">◒</span><div><small>STREAK</small><strong>{user.streak || 0} days</strong></div><em>Build the habit</em></div>
+                    <div className="dashboard-stat"><span className="stat-icon violet-icon">◎</span><div><small>COMPLETION</small><strong>{completedCount} / 5</strong></div><em>{progressPercent}% complete</em></div>
+                </section>
+                <div className="section-heading"><div><p className="eyebrow">YOUR CURRICULUM</p><h2>The learning path</h2></div><span>{completedCount} of 5 levels completed</span></div>
                 <div className="levels-grid">
                     {levels.map(level => {
                         const progress = userProgress.find(p => p.level_number === level.number);
@@ -181,15 +205,15 @@ function Game({ user, setCurrentPage }) {
                         const isCompleted = progress ? progress.is_completed : false;
 
                         return (
-                            <div
+                            <button
                                 key={level.number}
                                 className={`level-card ${isUnlocked ? 'unlocked' : 'locked'} ${isCompleted ? 'completed' : ''}`}
                                 onClick={() => isUnlocked && startLevel(level)}
+                                disabled={!isUnlocked}
                             >
-                                <div className="level-icon">{level.icon}</div>
+                                <div className="level-number">0{level.number}</div>
                                 <div className="level-info">
-                                    <h3>Level {level.number}</h3>
-                                    <h4>{level.name}</h4>
+                                    <div className="level-kicker">LEVEL {String(level.number).padStart(2, '0')}</div><h3>{level.name}</h3>
                                     <p>{level.description}</p>
                                     {progress && (
                                         <div className="level-stats">
@@ -198,10 +222,8 @@ function Game({ user, setCurrentPage }) {
                                         </div>
                                     )}
                                 </div>
-                                <div className="level-status">
-                                    {isCompleted ? '✅' : isUnlocked ? '🔓' : '🔒'}
-                                </div>
-                            </div>
+                                <div className="level-action">{isCompleted ? <><span className="status-check">✓</span> Completed</> : isUnlocked ? <>Continue <span>→</span></> : <><span>↗</span> Locked</>}</div>
+                            </button>
                         );
                     })}
                 </div>
@@ -212,11 +234,12 @@ function Game({ user, setCurrentPage }) {
     if (!currentTask) {
         return (
             <div className="text-input-screen">
-                <h2>{selectedLevel.icon} Level {selectedLevel.number}: {selectedLevel.name}</h2>
+                <button onClick={backToLevels} className="back-button">← Back to path</button>
+                <p className="eyebrow">LEVEL {String(selectedLevel.number).padStart(2, '0')}</p><h2>{selectedLevel.name}</h2>
                 <p>{selectedLevel.description}</p>
 
                 <div className="text-input-section">
-                    <label htmlFor="custom-text">Enter your text to work with:</label>
+                        <label htmlFor="custom-text">Choose the text for your challenge</label>
                     <textarea
                         id="custom-text"
                         value={customText}
@@ -235,9 +258,7 @@ function Game({ user, setCurrentPage }) {
                 </div>
 
                 <div className="screen-actions">
-                    <button onClick={backToLevels} className="back-button">
-                        ← Back to Levels
-                    </button>
+                    <button onClick={backToLevels} className="back-button">← Back to path</button>
                     <button onClick={() => generateTaskForLevel(selectedLevel)} className="sample-button">
                         Use Sample Text
                     </button>
@@ -251,9 +272,9 @@ function Game({ user, setCurrentPage }) {
     return (
         <div className="game-container">
             <div className="game-header">
-                <h2>{selectedLevel.icon} Level {selectedLevel.number}: {selectedLevel.name}</h2>
+                <div><p className="eyebrow">LEVEL {String(selectedLevel.number).padStart(2, '0')}</p><h2>{selectedLevel.name}</h2></div>
                 <div className="points-display">
-                    <span className="points-icon">⭐</span>
+                    <span className="points-icon">✦</span>
                     <span className="points-value">{points}</span>
                     <span className="points-label">Points</span>
                 </div>
@@ -261,10 +282,10 @@ function Game({ user, setCurrentPage }) {
 
             <div className="game-actions">
                 <button onClick={backToLevels} className="back-button">
-                    ← Back to Levels
+                    ← Back to path
                 </button>
                 <button onClick={changeText} className="change-text-button">
-                    ✏️ Change Text
+                    Change text
                 </button>
             </div>
 
